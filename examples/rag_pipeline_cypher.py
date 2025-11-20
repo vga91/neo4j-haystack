@@ -21,7 +21,7 @@ HF_TOKEN = Secret.from_env_var("HF_API_TOKEN")
 client_config = Neo4jClientConfig(
     url="bolt://localhost:7687",
     username="neo4j",
-    password="passw0rd",
+    password="apoc12345",
     database="neo4j",
 )
 
