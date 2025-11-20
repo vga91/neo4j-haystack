@@ -43,7 +43,7 @@ fetch_archive_from_http(
 document_store = Neo4jDocumentStore(
     url="bolt://localhost:7687",
     username="neo4j",
-    password="passw0rd",
+    password="apoc12345",
     database="neo4j",
     embedding_dim=384,
     similarity="cosine",

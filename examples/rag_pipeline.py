@@ -2,10 +2,16 @@ from haystack import GeneratedAnswer, Pipeline
 from haystack.components.builders.answer_builder import AnswerBuilder
 from haystack.components.builders.prompt_builder import PromptBuilder
 from haystack.components.embedders import SentenceTransformersTextEmbedder
-from haystack.components.generators import HuggingFaceAPIGenerator
+# from haystack.components.generators import HuggingFaceAPIGenerator # Rimuovi 'HuggingFaceAPIGenerator' se non più usato
+#from haystack.components.generators import HuggingFaceAPIChatGenerator # Usa questo
+# from haystack.components.generators import HuggingFaceAPIGenerator
 from haystack.utils import Secret
-
+#from haystack.components.generators import MockGenerator
+# from haystack.testing.generator import MockGenerator
 from neo4j_haystack import Neo4jDocumentStore, Neo4jEmbeddingRetriever
+from haystack.components.generators.chat import OpenAIChatGenerator
+from haystack_integrations.components.generators.mistral import MistralChatGenerator
+
 
 # Load HF Token from environment variables.
 HF_TOKEN = Secret.from_env_var("HF_API_TOKEN")
@@ -21,7 +27,7 @@ HF_TOKEN = Secret.from_env_var("HF_API_TOKEN")
 document_store = Neo4jDocumentStore(
     url="bolt://localhost:7687",
     username="neo4j",
-    password="passw0rd",
+    password="apoc12345",
     database="neo4j",
     embedding_dim=384,
     similarity="cosine",
@@ -47,20 +53,58 @@ rag_pipeline.add_component(
 )
 rag_pipeline.add_component("retriever", Neo4jEmbeddingRetriever(document_store=document_store))
 rag_pipeline.add_component("prompt_builder", PromptBuilder(template=prompt_template))
+# rag_pipeline.add_component(
+#     "llm",
+#     HuggingFaceAPIGenerator(
+#         model="mistralai/Mistral-7B-v0.1", # Passa solo il nome del modello qui
+#         token=HF_TOKEN
+#     ),
+# )
+# rag_pipeline.add_component(
+#     "llm",
+#     HuggingFaceAPIChatGenerator(
+#         # Rimuovi l'argomento 'model'
+#         # Passa il modello all'interno di 'api_params'
+#         api_params={"model": "mistralai/Mistral-7B-v0.1"},
+#         token=HF_TOKEN
+#         # Rimuovi api_type per evitare il vecchio errore StopIteration
+#     ),
+# )
+
+# rag_pipeline.add_component(
+#     "llm",
+#     MockGenerator(
+#         # Simula una risposta generata dal modello
+#         replies=["David J. Peterson created the Dothraki language vocabulary for Game of Thrones."],
+#         # Simula i metadati (non obbligatori ma utile per completezza)
+#         meta=[{"model_name": "MockLLM", "finish_reason": "mock"}]
+#     ),
+# )
+
+from haystack.components.generators.utils import print_streaming_chunk
+from haystack.dataclasses import ChatMessage
+from haystack.utils import Secret
+# Define required variables explicitly
+prompt_builder = ChatPromptBuilder(template=prompt_template, required_variables={"question", "documents"})
+
+rag_pipeline.add_component("prompt_builder", prompt_builder)
 rag_pipeline.add_component(
     "llm",
-    HuggingFaceAPIGenerator(
-        api_type="serverless_inference_api", api_params={"model": "mistralai/Mistral-7B-Instruct-v0.3"}, token=HF_TOKEN
-    ),
+    MistralChatGenerator(api_key=Secret.from_env_var("MISTRAL_API_KEY"), streaming_callback=print_streaming_chunk)
+    #OpenAIChatGenerator(api_key=Secret.from_env_var("OPENAI_API_KEY"))
 )
+
 rag_pipeline.add_component("answer_builder", AnswerBuilder())
 
 rag_pipeline.connect("query_embedder", "retriever.query_embedding")
-rag_pipeline.connect("retriever.documents", "prompt_builder.documents")
-rag_pipeline.connect("prompt_builder.prompt", "llm.prompt")
+# rag_pipeline.connect("retriever.documents", "prompt_builder.documents")
+# # rag_pipeline.connect("prompt_builder.prompt", "llm.prompt")
 rag_pipeline.connect("llm.replies", "answer_builder.replies")
-rag_pipeline.connect("llm.meta", "answer_builder.meta")
-rag_pipeline.connect("retriever", "answer_builder.documents")
+# rag_pipeline.connect("llm.meta", "answer_builder.meta")
+# rag_pipeline.connect("retriever", "answer_builder.documents")
+
+rag_pipeline.connect("retriever", "prompt_builder.documents")
+rag_pipeline.connect("prompt_builder", "llm.messages")
 
 # Ask a question on the data you just added.
 question = "Who created the Dothraki vocabulary?"
